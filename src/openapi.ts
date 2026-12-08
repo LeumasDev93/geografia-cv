@@ -88,6 +88,53 @@ export function especificacao(prefixo: string) {
           responses: { 200: lista, 400: erro("Texto curto ou parâmetros inválidos") },
         },
       },
+      "/geojson": {
+        get: {
+          tags: ["Coordenadas"],
+          summary: "GeoJSON para desenhar num mapa",
+          description:
+            "Uma `FeatureCollection` com um elemento por local que já tem coordenadas: a área (Polygon/MultiPolygon) ou o ponto. " +
+            "Pronto para Leaflet (`L.geoJSON`), MapLibre, QGIS ou geojson.io. `total` e `semCoordenadas` dizem quantos ficaram de fora.",
+          parameters: [
+            { name: "nivel", in: "query", required: false, schema: { type: "string", default: "concelho" }, description: "Um ou vários níveis, separados por vírgula", example: "concelho" },
+            dentro,
+            { name: "geometria", in: "query", required: false, schema: { type: "string", enum: ["auto", "area", "ponto"], default: "auto" }, description: "auto = área se houver, senão o ponto" },
+          ],
+          responses: {
+            200: {
+              description: "FeatureCollection",
+              content: {
+                "application/geo+json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      type: { type: "string", example: "FeatureCollection" },
+                      features: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            type: { type: "string", example: "Feature" },
+                            id: { type: "string", example: "238704" },
+                            geometry: { type: "object", description: "Polygon, MultiPolygon ou Point ([lng, lat])" },
+                            properties: {
+                              type: "object",
+                              properties: { id: { type: "string" }, nome: { type: "string" }, nivel, precisao: { type: "string", nullable: true }, ilha: { type: "string", nullable: true }, concelho: { type: "string", nullable: true } },
+                            },
+                          },
+                        },
+                      },
+                      total: { type: "integer" },
+                      semCoordenadas: { type: "integer" },
+                    },
+                  },
+                },
+              },
+            },
+            400: erro("Nível ou geometria inválidos"),
+          },
+        },
+      },
       "/perto": {
         get: {
           tags: ["Coordenadas"],
