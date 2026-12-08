@@ -8,6 +8,9 @@ const Local = {
     nome: { type: "string", example: "Praia" },
     nivel: { ...nivel, example: "concelho" },
     pai: { type: "string", nullable: true, example: "2387", description: "Código do nível de cima (ilha: 238 = Cabo Verde)" },
+    lat: { type: "number", example: 14.9177, description: "Latitude do ponto central (só quando já tem coordenadas)" },
+    lng: { type: "number", example: -23.5092, description: "Longitude do ponto central" },
+    precisao: { type: "string", enum: ["oficial", "verificada", "aproximada"], description: "oficial (INE), verificada (marcada à mão) ou aproximada (OpenStreetMap)" },
   },
 };
 const lista = { description: "Lista de locais", content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Local" } } } } };
@@ -40,6 +43,7 @@ export function especificacao(prefixo: string) {
       { name: "Listas", description: "Locais por nível" },
       { name: "Locais", description: "Um local pelo código" },
       { name: "Pesquisa" },
+      { name: "Coordenadas", description: "Do ponto (GPS) para o local" },
       { name: "Serviço", description: "Saúde e níveis" },
     ],
     paths: {
@@ -84,6 +88,38 @@ export function especificacao(prefixo: string) {
           responses: { 200: lista, 400: erro("Texto curto ou parâmetros inválidos") },
         },
       },
+      "/perto": {
+        get: {
+          tags: ["Coordenadas"],
+          summary: "O local de um ponto (GPS)",
+          description:
+            "O local mais pequeno cuja área contém o ponto; senão, o lugar ou zona com coordenadas mais próximo (até `raio` metros). " +
+            "Devolve o local com o caminho completo (ilha › concelho › … ), a distância e se o ponto está dentro da área.",
+          parameters: [
+            { name: "lat", in: "query", required: true, schema: { type: "number" }, example: 14.9177 },
+            { name: "lng", in: "query", required: true, schema: { type: "number" }, example: -23.5092 },
+            { name: "nivel", in: "query", required: false, schema: { type: "string", default: "lugar,zona" }, description: "Níveis a procurar, separados por vírgula" },
+            { name: "raio", in: "query", required: false, schema: { type: "integer", minimum: 50, maximum: 50000, default: 5000 }, description: "Distância máxima em metros" },
+          ],
+          responses: {
+            200: {
+              description: "O local",
+              content: {
+                "application/json": {
+                  schema: {
+                    allOf: [
+                      { $ref: "#/components/schemas/LocalDetalhado" },
+                      { type: "object", properties: { distancia_m: { type: "integer", example: 120 }, dentro: { type: "boolean", description: "O ponto está dentro da área do local" } } },
+                    ],
+                  },
+                },
+              },
+            },
+            400: erro("lat/lng em falta ou inválidas"),
+            404: erro("Nenhum local com coordenadas perto"),
+          },
+        },
+      },
       "/{codigo}": {
         get: {
           tags: ["Locais"],
@@ -105,7 +141,14 @@ export function especificacao(prefixo: string) {
         LocalDetalhado: {
           allOf: [
             { $ref: "#/components/schemas/Local" },
-            { type: "object", properties: { caminho: { type: "array", items: { $ref: "#/components/schemas/Local" } }, filhos: { type: "integer", example: 1 } } },
+            {
+              type: "object",
+              properties: {
+                caminho: { type: "array", items: { $ref: "#/components/schemas/Local" } },
+                filhos: { type: "integer", example: 1 },
+                limites: { type: "object", nullable: true, description: "Área do local em GeoJSON (Polygon ou MultiPolygon), quando existe" },
+              },
+            },
           ],
         },
         Erro: { type: "object", properties: { erro: { type: "string" } } },

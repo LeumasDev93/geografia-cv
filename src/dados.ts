@@ -1,6 +1,16 @@
 /* Gerado por scripts/importar.mjs a partir de geografia.sql — não editar à mão. */
-/** [código, nome, nível, código do pai] */
-export type Linha = readonly [string, string, number, string | null];
+/** [código, nome, nível, código do pai, coordenadas (opcional)] */
+export type Linha = readonly [string, string, number, string | null, Coordenadas?];
+/** Precisão das coordenadas: oficial (INE), verificada (marcada à mão) ou aproximada (OpenStreetMap). */
+export type Precisao = "oficial" | "verificada" | "aproximada";
+/** Área em GeoJSON (Polygon ou MultiPolygon, em [lng, lat]). */
+export type Limites = { type: "Polygon"; coordinates: number[][][] } | { type: "MultiPolygon"; coordinates: number[][][][] };
+export interface Coordenadas {
+  lat: number;
+  lng: number;
+  precisao: Precisao;
+  limites?: Limites | null;
+}
 export const DADOS: readonly Linha[] = [["2387","Santiago",2,"238"],
 ["238701","Tarrafal",3,"2387"],
 ["238702","Santa Catarina",3,"2387"],

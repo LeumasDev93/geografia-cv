@@ -4,7 +4,7 @@
  * O driver `pg` só é carregado aqui (é opcional para quem usa só a biblioteca).
  */
 import { Geografia, formatarNome } from "./nucleo.js";
-import type { Linha } from "./dados.js";
+import type { Coordenadas, Linha } from "./dados.js";
 
 type Consulta = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, string | null>[]; rowCount?: number | null }>;
 export type Pool = { query: Consulta; end: () => Promise<void>; connect: () => Promise<{ query: Consulta; release: () => void }> };
@@ -30,13 +30,37 @@ export async function ligar(url: string): Promise<Pool> {
   return new pg.Pool({ connectionString: url, max: 3, idleTimeoutMillis: 10_000 });
 }
 
-/** Lê a tabela `geografia` e devolve as linhas [código, nome, nível, pai]. */
+/**
+ * Coordenadas (ponto central, área e precisão). Criadas sozinhas se faltarem: as bases antigas
+ * passam a tê-las sem correr nada à mão.
+ */
+export const COLUNAS_COORDENADAS = `ALTER TABLE geografia
+  ADD COLUMN IF NOT EXISTS lat double precision,
+  ADD COLUMN IF NOT EXISTS lng double precision,
+  ADD COLUMN IF NOT EXISTS limites jsonb,
+  ADD COLUMN IF NOT EXISTS precisao varchar(12),
+  ADD COLUMN IF NOT EXISTS coord_em timestamptz,
+  ADD COLUMN IF NOT EXISTS osm_tentado_em timestamptz;`;
+export async function garantirColunas(c: { query: Consulta }) {
+  await c.query(COLUNAS_COORDENADAS);
+}
+
+/** Lê a tabela `geografia` e devolve as linhas [código, nome, nível, pai, coordenadas]. */
 export async function lerLinhas(pool: Pool): Promise<Linha[]> {
-  const { rows } = await pool.query("SELECT id, nome, pais, ilha, concelho, freguesia, zona, nivel_detalhe FROM geografia");
+  const { rows } = await pool.query("SELECT id, nome, pais, ilha, concelho, freguesia, zona, nivel_detalhe, lat, lng, precisao, limites::text AS limites FROM geografia");
   return rows.map((r) => {
     const nivel = Number(r.nivel_detalhe);
     const pai = nivel >= 6 ? r.zona : nivel === 5 ? r.freguesia : nivel === 4 ? r.concelho : nivel === 3 ? r.ilha : nivel === 2 ? r.pais : null;
-    return [String(r.id), formatarNome(String(r.nome)), nivel, pai ?? null] as const;
+    const lat = r.lat === null || r.lat === undefined ? NaN : Number(r.lat);
+    const lng = r.lng === null || r.lng === undefined ? NaN : Number(r.lng);
+    let limites: Coordenadas["limites"] = null;
+    try {
+      limites = r.limites ? (JSON.parse(String(r.limites)) as Coordenadas["limites"]) : null;
+    } catch {
+      limites = null;
+    }
+    const c: Coordenadas | undefined = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng, precisao: (r.precisao as Coordenadas["precisao"]) ?? "aproximada", limites } : undefined;
+    return [String(r.id), formatarNome(String(r.nome)), nivel, pai ?? null, c] as const;
   });
 }
 
@@ -86,6 +110,7 @@ export function geografiaDaBase(url: string, recarregarMin = 60, verificarSegund
     pool ??= await ligar(url);
     if (!metaPronta) {
       await garantirMeta(pool);
+      await garantirColunas(pool).catch(() => {}); // sem a tabela ainda (antes do migrate): ignora
       metaPronta = true;
     }
     return pool;

@@ -58,8 +58,18 @@ for (const l of texto.split(/\r?\n/)) {
 linhas.sort((a, b) => a[2] - b[2] || a[0].localeCompare(b[0]));
 
 const saida = `/* Gerado por scripts/importar.mjs a partir de ${ficheiro.split("/").pop()} — não editar à mão. */
-/** [código, nome, nível, código do pai] */
-export type Linha = readonly [string, string, number, string | null];
+/** [código, nome, nível, código do pai, coordenadas (opcional)] */
+export type Linha = readonly [string, string, number, string | null, Coordenadas?];
+/** Precisão das coordenadas: oficial (INE), verificada (marcada à mão) ou aproximada (OpenStreetMap). */
+export type Precisao = "oficial" | "verificada" | "aproximada";
+/** Área em GeoJSON (Polygon ou MultiPolygon, em [lng, lat]). */
+export type Limites = { type: "Polygon"; coordinates: number[][][] } | { type: "MultiPolygon"; coordinates: number[][][][] };
+export interface Coordenadas {
+  lat: number;
+  lng: number;
+  precisao: Precisao;
+  limites?: Limites | null;
+}
 export const DADOS: readonly Linha[] = ${JSON.stringify(linhas).replace(/\],\[/g, "],\n[")};
 `;
 writeFileSync(`${raiz}/src/dados.ts`, saida);
