@@ -46,6 +46,10 @@ Rotas (todas `GET`, JSON, `Cache-Control` de 1 dia, CORS aberto):
 /geojson?nivel=concelho&dentro=<código>&geometria=auto|area|ponto  → GeoJSON para desenhar num mapa
 ```
 
+**Mapa pronto**: `{prefixo}/mapa` (ex.: https://geografia-api.cidadelimpa.cv/geografia/mapa) mostra Cabo Verde com as
+ilhas pintadas; clicar numa ilha mostra os concelhos, num concelho as zonas e os lugares (com pesquisa e ruas/satélite).
+`/mapa#<código>` abre logo num local.
+
 **Desenhar num mapa** (Leaflet): `L.geoJSON(await (await fetch("…/geografia/geojson?nivel=concelho")).json()).addTo(mapa)`.
 Cada elemento traz `id`, `nome`, `nivel`, `precisao`, `ilha` e `concelho` nas propriedades.
 

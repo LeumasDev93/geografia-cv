@@ -15,6 +15,7 @@ import { NIVEIS, ROTULO_NIVEL, geografia, type Geografia, type NomeNivel } from 
 import { lerCorpo, responderAdmin } from "./admin.js";
 import type { FonteBase } from "./bd.js";
 import { especificacao, paginaSwagger } from "./openapi.js";
+import { paginaMapa } from "./mapa.js";
 
 export interface Resposta {
   status: number;
@@ -125,6 +126,13 @@ export function middlewareGeografia(
       if (next) return next();
       res.statusCode = 404;
       return res.end();
+    }
+    // Mapa público da regionalização: {prefixo}/mapa
+    if (url.pathname === `${prefixo}/mapa`) {
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      res.setHeader("cache-control", "public, max-age=300");
+      res.statusCode = 200;
+      return res.end(paginaMapa(prefixo));
     }
     // Documentação: {prefixo}/openapi.json e {prefixo}/docs (Swagger UI)
     if (url.pathname === `${prefixo}/openapi.json` || url.pathname === `${prefixo}/docs`) {
