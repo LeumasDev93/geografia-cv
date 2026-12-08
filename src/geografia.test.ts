@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
-import { geografia, middlewareGeografia, normalizar, responder } from "./index.js";
+import { Geografia, dentroDe, geografia, middlewareGeografia, normalizar, responder } from "./index.js";
 
 const g = geografia();
 
@@ -54,5 +54,46 @@ describe("http", () => {
     expect(spec.servers[0].url).toBe("/geo");
     expect((await fetch(`http://localhost:${porta}/geo/docs`)).headers.get("content-type")).toContain("text/html");
     srv.close();
+  });
+});
+
+describe("coordenadas", () => {
+  // Praia com área (quadrado), dois lugares com ponto e um sem coordenadas.
+  const area = { type: "Polygon" as const, coordinates: [[[-23.6, 14.88], [-23.45, 14.88], [-23.45, 15.0], [-23.6, 15.0], [-23.6, 14.88]]] };
+  const gc = new Geografia([
+    ["2387", "Santiago", 2, "238"],
+    ["238704", "Praia", 3, "2387", { lat: 14.93, lng: -23.51, precisao: "oficial", limites: area }],
+    ["238704001", "N. S. da Graça", 4, "238704"],
+    ["238704001001", "Cidade da Praia", 5, "238704001"],
+    ["238704001001001", "Plateau", 6, "238704001001", { lat: 14.9155, lng: -23.5085, precisao: "verificada" }],
+    ["238704001001002", "Achada Santo António", 6, "238704001001", { lat: 14.922, lng: -23.522, precisao: "aproximada" }],
+    ["238704001001003", "Sem Ponto", 6, "238704001001"],
+  ]);
+  it("o lugar mais próximo do ponto, com o caminho e a distância", () => {
+    const r = gc.perto(14.916, -23.509)!;
+    expect(r.local.nome).toBe("Plateau");
+    expect(r.distanciaM).toBeLessThan(100);
+    expect(gc.caminho(r.local.id).map((l) => l.nome)).toEqual(["Santiago", "Praia", "N. S. da Graça", "Cidade da Praia", "Plateau"]);
+  });
+  it("longe de todos os lugares mas dentro do concelho: o concelho; fora de tudo: nada", () => {
+    expect(gc.perto(14.99, -23.46, { raioM: 1000 })?.local.nome).toBe("Praia");
+    expect(gc.perto(16.88, -24.98)).toBeNull();
+  });
+  it("detalhe com a área e contagem por precisão", () => {
+    expect(gc.detalhe("238704")?.limites?.type).toBe("Polygon");
+    expect(gc.obter("238704001001001")).toMatchObject({ lat: 14.9155, lng: -23.5085, precisao: "verificada" });
+    expect(gc.obter("238704001001003")?.lat).toBeUndefined();
+    expect(gc.coordenadas()).toEqual({ com: 3, sem: 4, porPrecisao: { oficial: 1, verificada: 1, aproximada: 1 } });
+  });
+  it("rota /perto", () => {
+    expect(responder("/perto", { lat: "14.916", lng: "-23.509" }, gc)).toMatchObject({ status: 200, corpo: { nome: "Plateau", dentro: false } });
+    expect(responder("/perto", { lat: "x" }, gc).status).toBe(400);
+    expect(responder("/perto", { lat: "16.88", lng: "-24.98" }, gc).status).toBe(404);
+  });
+  it("dentroDe com buraco", () => {
+    const comBuraco = { type: "Polygon" as const, coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]] };
+    expect(dentroDe(comBuraco, 2, 2)).toBe(true);
+    expect(dentroDe(comBuraco, 5, 5)).toBe(false);
+    expect(dentroDe(comBuraco, 20, 20)).toBe(false);
   });
 });

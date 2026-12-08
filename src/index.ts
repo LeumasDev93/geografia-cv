@@ -1,4 +1,4 @@
-export { Geografia, geografia, normalizar, formatarNome, NIVEIS, ROTULO_NIVEL, type Local, type LocalDetalhado, type NomeNivel } from "./nucleo.js";
+export { Geografia, geografia, normalizar, formatarNome, distanciaM, dentroDe, caixaDe, NIVEIS, ROTULO_NIVEL, type Local, type LocalDetalhado, type NomeNivel, type Coordenadas, type Limites, type Precisao } from "./nucleo.js";
 export { responder, middlewareGeografia, pluginFastifyGeografia, CABECALHOS, type Resposta } from "./http.js";
 export { responderAdmin } from "./admin.js";
 export { geografiaDaBase, type FonteBase } from "./bd.js";

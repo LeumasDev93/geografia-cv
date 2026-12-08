@@ -91,4 +91,51 @@ describe.skipIf(!url)("gestão (Portal 360)", () => {
     expect(c.nivel).toBe("concelho");
     await admin("DELETE", `/locais/${c.id}`);
   });
+  it("coordenadas: marcar, validar, apagar e /perto", async () => {
+    const praia = { type: "Polygon", coordinates: [[[-23.6, 14.88], [-23.45, 14.88], [-23.45, 15.0], [-23.6, 15.0], [-23.6, 14.88]]] };
+    expect((await admin("PUT", "/locais/238704/coordenadas", { limites: praia, precisao: "oficial" })).status).toBe(200);
+    const r = await admin("PUT", "/locais/238704001001005/coordenadas", { lat: 14.922, lng: -23.522 });
+    expect(await r.json()).toMatchObject({ lat: 14.922, lng: -23.522, precisao: "verificada" });
+    // Trocadas (lng, lat) ou fora de Cabo Verde: recusadas
+    expect((await admin("PUT", "/locais/238704001001005/coordenadas", { lat: -23.522, lng: 14.922 })).status).toBe(400);
+    expect((await admin("PUT", "/locais/238704001001005/coordenadas", { lat: 14.9, lng: -23.5, limites: { type: "Point" } })).status).toBe(400);
+    // Público: o ponto e o local do GPS
+    expect(await (await fetch(`${base}/238704001001005`)).json()).toMatchObject({ lat: 14.922, precisao: "verificada" });
+    const p = await (await fetch(`${base}/perto?lat=14.9221&lng=-23.5221`)).json();
+    expect(p).toMatchObject({ id: "238704001001005", dentro: false });
+    expect(p.caminho.map((l: { nivel: string }) => l.nivel)).toEqual(["ilha", "concelho", "freguesia", "zona", "lugar"]);
+    const e = await (await admin("GET", "/estado")).json();
+    expect(e.coordenadas).toMatchObject({ com: 2, porPrecisao: { oficial: 1, verificada: 1 } });
+    // Importar com lat/lng (ex.: base do INE) e substituir sem coordenadas mantém as que existiam.
+    const tabela = await (await admin("GET", "/exportar")).json();
+    const comInE = tabela.map((l: Record<string, unknown>) => (l.id === "238704001001001" ? { ...l, lat: "14,915", lng: "-23,508" } : l));
+    const imp = await (await admin("POST", "/importar", { linhas: comInE, modo: "atualizar", simular: false })).json();
+    expect(imp).toMatchObject({ atualizadas: 1, comCoordenadas: 3 });
+    expect(await (await fetch(`${base}/238704001001001`)).json()).toMatchObject({ lat: 14.915, lng: -23.508, precisao: "oficial" });
+    const semCoords = tabela.map(({ lat: _a, lng: _b, precisao: _c, ...l }: Record<string, unknown>) => l);
+    await admin("POST", "/importar", { linhas: semCoords, modo: "substituir", simular: false });
+    expect((await (await fetch(`${base}/238704001001001`)).json()).lat).toBe(14.915);
+    expect((await (await fetch(`${base}/238704`)).json()).limites?.type).toBe("Polygon");
+    expect((await admin("DELETE", "/locais/238704001001005/coordenadas")).status).toBe(200);
+    expect((await (await fetch(`${base}/238704001001005`)).json()).lat).toBeUndefined();
+  });
+  it("preenche pelo OpenStreetMap aos poucos (servidor falso)", async () => {
+    const osm = createServer((q, r) => {
+      const nome = new URL(q.url ?? "/", "http://x").searchParams.get("q") ?? "";
+      r.setHeader("content-type", "application/json");
+      r.end(JSON.stringify(nome.startsWith("Inexistente") ? [] : [{ lat: "14.95", lon: "-23.5" }]));
+    });
+    await new Promise<void>((ok) => osm.listen(0, ok));
+    process.env.NOMINATIM_URL = `http://localhost:${(osm.address() as { port: number }).port}`;
+    const r = await (await admin("POST", "/coordenadas/osm", { dentro: "238701001001", lote: 2 })).json();
+    expect(r.preenchidos).toBe(2);
+    expect(r.restam).toBeGreaterThan(0);
+    const ja = r.feitos[0].id;
+    expect(await (await fetch(`${base}/${ja}`)).json()).toMatchObject({ lat: 14.95, precisao: "aproximada" });
+    // Não repete os que já têm coordenadas
+    const r2 = await (await admin("POST", "/coordenadas/osm", { dentro: "238701001001", lote: 2 })).json();
+    expect(r2.feitos.map((f: { id: string }) => f.id)).not.toContain(ja);
+    osm.close();
+    delete process.env.NOMINATIM_URL;
+  }, 20_000);
 });

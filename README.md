@@ -40,9 +40,15 @@ Rotas (todas `GET`, JSON, `Cache-Control` de 1 dia, CORS aberto):
 /niveis
 /ilhas  /concelhos  /freguesias  /zonas  /lugares      ?dentro=<código>
 /pesquisa?q=<texto>&nivel=zona,lugar&dentro=<código>&limite=20
-/<código>            → o local com o caminho e o nº de filhos
+/<código>            → o local com o caminho, o nº de filhos e a área (limites), se houver
 /<código>/filhos     → filhos diretos
+/perto?lat=&lng=&nivel=lugar,zona&raio=5000  → o local de um ponto (GPS), com o caminho e a distância
 ```
+
+Cada local pode ter **coordenadas**: `lat`, `lng` (ponto central) e `precisao`
+(`oficial` = INE, `verificada` = marcada à mão no Portal 360, `aproximada` = OpenStreetMap).
+O detalhe (`/<código>`) traz também a área (`limites`, GeoJSON) quando existe.
+`/perto` devolve o local mais pequeno cuja área contém o ponto; senão o lugar ou zona mais próximo.
 
 **Express / Connect / Node puro**
 
@@ -99,7 +105,16 @@ DELETE /geografia/admin/locais/<código>  (só sem locais por baixo)
 POST   /geografia/admin/recarregar
 GET    /geografia/admin/exportar          (tabela inteira)
 POST   /geografia/admin/importar          { "linhas": [...], "modo": "atualizar" | "substituir", "simular": true }
+PUT    /geografia/admin/locais/<código>/coordenadas   { "lat": 14.92, "lng": -23.52, "limites"?: GeoJSON, "precisao"?: "verificada" }
+DELETE /geografia/admin/locais/<código>/coordenadas
+POST   /geografia/admin/coordenadas/osm   { "dentro"?: "<código>", "lote"?: 8 }   → preenche pelo OpenStreetMap, aos poucos
 ```
+
+**Coordenadas**: as colunas são criadas sozinhas na base. A importação aceita as colunas `lat`, `lng`
+(ou `latitude`, `longitude`) e `precisao` (por omissão `oficial`); sem elas, as coordenadas existentes
+mantêm-se, também ao substituir. O preenchimento pelo OpenStreetMap faz ilhas e concelhos primeiro (com a
+área) e depois procura os lugares dentro do concelho; os que não encontra não voltam a ser tentados durante
+30 dias. `NOMINATIM_URL` muda o servidor (por omissão o público, 1 pedido por segundo).
 
 A importação valida tudo (códigos, níveis, nível de cima existente) e grava numa só transação: se uma linha estiver mal, nada é gravado.
 

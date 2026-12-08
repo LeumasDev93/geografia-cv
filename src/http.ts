@@ -47,6 +47,18 @@ export function responder(caminho: string, query: Query = {}, g: Geografia = geo
     return { status: 200, corpo: g.pesquisar(q.slice(0, 80), { nivel: niveis.length ? niveis : undefined, dentro, limite }) };
   }
 
+  // O local de um ponto (GPS): o mais pequeno cuja área o contém, ou o lugar/zona mais próximo.
+  if (partes.length === 1 && partes[0] === "perto") {
+    const lat = Number(um(query.lat));
+    const lng = Number(um(query.lng));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return { status: 400, corpo: { erro: "Indique 'lat' e 'lng' (graus decimais)" } };
+    const niveis = (um(query.nivel) ?? "lugar,zona").split(",").filter((n): n is NomeNivel => n in NIVEIS);
+    const raioM = Math.min(50_000, Math.max(50, Number(um(query.raio)) || 5000));
+    const r = g.perto(lat, lng, { niveis: niveis.length ? niveis : undefined, raioM });
+    if (!r) return { status: 404, corpo: { erro: "Nenhum local com coordenadas perto deste ponto" } };
+    return { status: 200, corpo: { ...g.detalhe(r.local.id), distancia_m: r.distanciaM, dentro: r.dentro } };
+  }
+
   if (codigo.test(partes[0]!)) {
     const d = g.detalhe(partes[0]!);
     if (!d) return { status: 404, corpo: { erro: "Local não encontrado" } };

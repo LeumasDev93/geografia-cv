@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { garantirMeta, ligar, marcarAlteracao, transacao } from "./bd.js";
+import { COLUNAS_COORDENADAS, garantirMeta, ligar, marcarAlteracao, transacao } from "./bd.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -57,6 +57,7 @@ CREATE OR REPLACE VIEW vw_lugares AS
 const pool = await ligar(url);
 try {
   await pool.query(DDL);
+  await pool.query(COLUNAS_COORDENADAS);
   await garantirMeta(pool);
   const { rows } = await pool.query("SELECT count(*)::int AS n FROM geografia");
   const existentes = Number(rows[0]?.n ?? 0);
