@@ -19,6 +19,8 @@ import { especificacao, paginaSwagger } from "./openapi.js";
 export interface Resposta {
   status: number;
   corpo: unknown;
+  /** Content-Type, se não for o JSON normal (ex.: application/geo+json). */
+  tipo?: string;
 }
 type Query = Record<string, string | string[] | undefined>;
 
@@ -45,6 +47,15 @@ export function responder(caminho: string, query: Query = {}, g: Geografia = geo
     const niveis = (um(query.nivel) ?? "").split(",").filter((n): n is NomeNivel => n in NIVEIS);
     const limite = Math.min(100, Math.max(1, Number(um(query.limite)) || 20));
     return { status: 200, corpo: g.pesquisar(q.slice(0, 80), { nivel: niveis.length ? niveis : undefined, dentro, limite }) };
+  }
+
+  // GeoJSON para desenhar num mapa (pontos e áreas).
+  if (partes.length === 1 && partes[0] === "geojson") {
+    const niveis = (um(query.nivel) ?? "concelho").split(",").filter((n): n is NomeNivel => n in NIVEIS && n !== "pais");
+    if (!niveis.length) return { status: 400, corpo: { erro: "Nível inválido (ilha, concelho, freguesia, zona ou lugar)" } };
+    const geometria = um(query.geometria) ?? "auto";
+    if (!["auto", "area", "ponto"].includes(geometria)) return { status: 400, corpo: { erro: "geometria tem de ser auto, area ou ponto" } };
+    return { status: 200, corpo: g.geojson({ niveis, dentro, geometria: geometria as "auto" | "area" | "ponto" }), tipo: "application/geo+json; charset=utf-8" };
   }
 
   // O local de um ponto (GPS): o mais pequeno cuja área o contém, ou o lugar/zona mais próximo.
@@ -141,6 +152,7 @@ export function middlewareGeografia(
     }
     const r = responder(url.pathname.slice(prefixo.length), Object.fromEntries(url.searchParams), g);
     res.statusCode = r.status;
+    if (r.tipo) res.setHeader("content-type", r.tipo);
     res.end(req.method === "HEAD" ? undefined : JSON.stringify(r.corpo));
   };
 }
@@ -154,7 +166,7 @@ export async function pluginFastifyGeografia(
     const caminho = new URL(req.url, "http://local").pathname;
     const base = app.prefix ?? "";
     const r = responder(caminho.startsWith(base) ? caminho.slice(base.length) : caminho, (req.query ?? {}) as Query, opcoes.geografia);
-    return rep.code(r.status).headers(CABECALHOS).send(r.corpo);
+    return rep.code(r.status).headers(r.tipo ? { ...CABECALHOS, "content-type": r.tipo } : CABECALHOS).send(r.corpo);
   };
   app.get("/", tratar);
   app.get("/*", tratar);

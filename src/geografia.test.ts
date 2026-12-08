@@ -96,4 +96,20 @@ describe("coordenadas", () => {
     expect(dentroDe(comBuraco, 5, 5)).toBe(false);
     expect(dentroDe(comBuraco, 20, 20)).toBe(false);
   });
+  it("GeoJSON: áreas e pontos prontos para o mapa", () => {
+    const c = gc.geojson({ niveis: ["concelho"] });
+    expect(c).toMatchObject({ type: "FeatureCollection", total: 1, semCoordenadas: 0 });
+    expect(c.features[0]).toMatchObject({ id: "238704", geometry: { type: "Polygon" }, properties: { nome: "Praia", ilha: "Santiago", precisao: "oficial" } });
+    const l = gc.geojson({ niveis: ["lugar"], dentro: "238704" });
+    expect(l.total).toBe(3);
+    expect(l.semCoordenadas).toBe(1);
+    expect(l.features.map((f) => f.geometry)).toContainEqual({ type: "Point", coordinates: [-23.5085, 14.9155] });
+    // Só pontos (o concelho também tem ponto) e só áreas
+    expect(gc.geojson({ niveis: ["concelho"], geometria: "ponto" }).features[0]!.geometry.type).toBe("Point");
+    expect(gc.geojson({ niveis: ["lugar"], geometria: "area" }).features).toHaveLength(0);
+    const r = responder("/geojson", { nivel: "lugar,concelho" }, gc);
+    expect(r).toMatchObject({ status: 200, tipo: "application/geo+json; charset=utf-8" });
+    expect(responder("/geojson", { nivel: "pais" }, gc).status).toBe(400);
+    expect(responder("/geojson", { geometria: "x" }, gc).status).toBe(400);
+  });
 });

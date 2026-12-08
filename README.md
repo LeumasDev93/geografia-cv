@@ -43,7 +43,11 @@ Rotas (todas `GET`, JSON, `Cache-Control` de 1 dia, CORS aberto):
 /<código>            → o local com o caminho, o nº de filhos e a área (limites), se houver
 /<código>/filhos     → filhos diretos
 /perto?lat=&lng=&nivel=lugar,zona&raio=5000  → o local de um ponto (GPS), com o caminho e a distância
+/geojson?nivel=concelho&dentro=<código>&geometria=auto|area|ponto  → GeoJSON para desenhar num mapa
 ```
+
+**Desenhar num mapa** (Leaflet): `L.geoJSON(await (await fetch("…/geografia/geojson?nivel=concelho")).json()).addTo(mapa)`.
+Cada elemento traz `id`, `nome`, `nivel`, `precisao`, `ilha` e `concelho` nas propriedades.
 
 Cada local pode ter **coordenadas**: `lat`, `lng` (ponto central) e `precisao`
 (`oficial` = INE, `verificada` = marcada à mão no Portal 360, `aproximada` = OpenStreetMap).

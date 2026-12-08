@@ -136,6 +136,43 @@ export class Geografia {
     return melhorArea ? { local: melhorArea, distanciaM: 0, dentro: true } : null;
   }
 
+  /**
+   * GeoJSON (FeatureCollection) para desenhar num mapa: um elemento por local com coordenadas.
+   * `geometria`: "auto" = a área se houver, senão o ponto; "area" = só os que têm área; "ponto" = sempre o ponto.
+   */
+  geojson(opcoes: { niveis: NomeNivel[]; dentro?: string | null; geometria?: "auto" | "area" | "ponto" }): ColecaoGeo {
+    const modo = opcoes.geometria ?? "auto";
+    const base = opcoes.niveis.flatMap((n) => this.listar(n, opcoes.dentro));
+    const features: ColecaoGeo["features"] = [];
+    let semCoordenadas = 0;
+    for (const l of base) {
+      const area = this.areas.get(l.id)?.limites;
+      const temPonto = l.lat !== undefined && l.lng !== undefined;
+      const geometry = modo === "ponto" ? (temPonto ? ponto(l) : null) : area ? area : modo === "auto" && temPonto ? ponto(l) : null;
+      if (!geometry) {
+        semCoordenadas++;
+        continue;
+      }
+      const caminho = this.caminho(l.id);
+      features.push({
+        type: "Feature",
+        id: l.id,
+        geometry,
+        properties: {
+          id: l.id,
+          nome: l.nome,
+          nivel: l.nivel,
+          pai: l.pai,
+          precisao: l.precisao ?? null,
+          ilha: caminho.find((c) => c.nivel === "ilha")?.nome ?? null,
+          concelho: caminho.find((c) => c.nivel === "concelho")?.nome ?? null,
+          ...(temPonto ? { lat: l.lat, lng: l.lng } : {}),
+        },
+      });
+    }
+    return { type: "FeatureCollection", features, total: base.length, semCoordenadas };
+  }
+
   /** Quantos locais têm coordenadas, por precisão (e quantos faltam). */
   coordenadas(): { com: number; sem: number; porPrecisao: Record<string, number> } {
     const porPrecisao: Record<string, number> = {};
@@ -215,6 +252,21 @@ export class Geografia {
     return r.find((l) => this.norm.get(l.id) === q) ?? null;
   }
 }
+
+export interface ColecaoGeo {
+  type: "FeatureCollection";
+  features: {
+    type: "Feature";
+    id: string;
+    geometry: Limites | { type: "Point"; coordinates: [number, number] };
+    properties: Record<string, unknown>;
+  }[];
+  /** Locais pedidos (com e sem coordenadas). */
+  total: number;
+  /** Os que ficaram de fora por ainda não terem coordenadas (ou área, com geometria=area). */
+  semCoordenadas: number;
+}
+const ponto = (l: Local) => ({ type: "Point" as const, coordinates: [l.lng!, l.lat!] as [number, number] });
 
 /** Distância em metros entre dois pontos (fórmula de haversine). */
 export function distanciaM(lat1: number, lng1: number, lat2: number, lng2: number): number {
