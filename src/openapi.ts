@@ -36,7 +36,8 @@ export function especificacao(prefixo: string) {
       description:
         "Middleware com a regionalização oficial (ilha → concelho → freguesia → zona → lugar).\n\n" +
         "- As leituras são **públicas** (GET, JSON, CORS aberto, cache de 5 min).\n" +
-        "- Pesquisa sem acentos e sem maiúsculas.",
+        "- Pesquisa sem acentos e sem maiúsculas.\n" +
+        `- **Mapa**: [${prefixo}/mapa](${prefixo}/mapa) mostra a regionalização no mapa (usa \`/geojson\`).`,
     },
     servers: [{ url: prefixo || "/", description: "Este servidor" }],
     tags: [

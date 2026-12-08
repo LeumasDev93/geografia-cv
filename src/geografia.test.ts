@@ -112,4 +112,15 @@ describe("coordenadas", () => {
     expect(responder("/geojson", { nivel: "pais" }, gc).status).toBe(400);
     expect(responder("/geojson", { geometria: "x" }, gc).status).toBe(400);
   });
+  it("página do mapa em {prefixo}/mapa", async () => {
+    const mw = middlewareGeografia({ prefixo: "/geo", geografia: gc });
+    const srv = createServer((q, r) => mw(q, r));
+    await new Promise<void>((ok) => srv.listen(0, ok));
+    const r = await fetch(`http://localhost:${(srv.address() as { port: number }).port}/geo/mapa`);
+    expect(r.headers.get("content-type")).toContain("text/html");
+    const html = await r.text();
+    expect(html).toContain('var BASE = "/geo";');
+    expect(html).toContain("leaflet@1.9.4");
+    srv.close();
+  });
 });
